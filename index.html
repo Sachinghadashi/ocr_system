@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Frontend OCR System</title>
+
+<!-- Tesseract.js -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #f2f2f2;
+    text-align: center;
+    padding: 20px;
+}
+
+h2 {
+    color: #333;
+}
+
+input, button {
+    margin: 10px;
+    padding: 10px;
+}
+
+button {
+    background: #28a745;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #218838;
+}
+
+pre {
+    background: white;
+    padding: 15px;
+    width: 90%;
+    margin: auto;
+    text-align: left;
+    white-space: pre-wrap;
+}
+
+.history {
+    margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>📷 Frontend OCR System</h2>
+
+<input type="file" id="imageInput" accept="image/*" capture="camera">
+<br>
+<button onclick="runOCR()">Extract Text</button>
+
+<h3>Extracted Text</h3>
+<pre id="output">No text yet...</pre>
+
+<div class="history">
+    <h3>Saved OCR History</h3>
+    <pre id="history"></pre>
+</div>
+
+<script>
+/* ---------- IndexedDB Setup ---------- */
+let db;
+const request = indexedDB.open("OCR_DB", 1);
+
+request.onupgradeneeded = function (e) {
+    db = e.target.result;
+    db.createObjectStore("texts", { autoIncrement: true });
+};
+
+request.onsuccess = function (e) {
+    db = e.target.result;
+    loadHistory();
+};
+
+/* ---------- OCR Function ---------- */
+function runOCR() {
+    const file = document.getElementById("imageInput").files[0];
+    if (!file) {
+        alert("Please select or capture an image");
+        return;
+    }
+
+    document.getElementById("output").innerText = "⏳ Processing OCR...";
+
+    Tesseract.recognize(
+        file,
+        "eng",
+        { logger: m => console.log(m) }
+    ).then(({ data: { text } }) => {
+        document.getElementById("output").innerText = text;
+        saveText(text);
+    });
+}
+
+/* ---------- Save to IndexedDB ---------- */
+function saveText(text) {
+    const tx = db.transaction("texts", "readwrite");
+    const store = tx.objectStore("texts");
+    store.add(text);
+    tx.oncomplete = loadHistory;
+}
+
+/* ---------- Load History ---------- */
+function loadHistory() {
+    const tx = db.transaction("texts", "readonly");
+    const store = tx.objectStore("texts");
+    const req = store.getAll();
+
+    req.onsuccess = function () {
+        let output = "";
+        req.result.forEach((text, index) => {
+            output += `📄 OCR ${index + 1}:\n${text}\n\n`;
+        });
+        document.getElementById("history").innerText = output || "No history yet.";
+    };
+}
+</script>
+
+</body>
+</html>
